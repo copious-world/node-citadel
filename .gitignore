@@ -2,3 +2,8 @@ package_lock.json
 node_modules/*
 citadel/*
 lmdb/*
+webcit/*
+webcit-back/
+webcit-back2/
+webcit-back/*
+webcit-back2/*
