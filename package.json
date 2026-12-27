@@ -1,6 +1,6 @@
 {
     "name": "node-citadel",
-    "version": "0.0.3",
+    "version": "0.1.0",
     "description": "A node.js module that provides a front end to the citadel server similarly to the command line citadel interface.",
     "main": "index.js",
     "scripts": {

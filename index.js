@@ -3,6 +3,7 @@
 const net = require('net')
 const fs = require('fs')
 const mime = require('mime/lite')
+const { time } = require('console')
 //
 
 
@@ -644,6 +645,10 @@ function shortLines(text) {
 class ClientOPs {
 
     constructor() {
+        this.conf = false // handled in initialization
+        this.admin = false
+        //
+        this.start_session = 0
         this.port = 504
         this.schedule = []
         this.client = null
@@ -1108,7 +1113,7 @@ class ClientOPs {
             }
             this.failed_data = (data) => {
                 this.free_download = false
-                reject(false)clientWrite(
+                reject(false)
             }
         })
         return(p)
@@ -4941,7 +4946,7 @@ RVcard
     /**
      * //   "GIBR": "Get InBox Rules"
      * 
-     * @returns 
+     * @returns this.node_cit
      */
     async get_inbox_rules() {
         let cmdstr = 'GIBR'
@@ -4968,6 +4973,80 @@ RVcard
             return true
         }
         this.add_error_string(this.handle_generic_response(resp))
+        return false
+    }
+
+    /**
+     * 
+     * @param {object} conf 
+     * @returns {number}
+     */
+    async start_admin_session(conf) {
+        let admin_conf_data = conf?.citadel?.admin
+        if ( admin_conf_data ) {
+            //
+            this.conf = structuredClone(admin_conf_data)
+            if ( await this.initialize(conf) ) {
+                let user = this.conf.admin
+                let pass = this.conf.pass
+                //
+                if ( await this.user(user) ) {
+                    if ( await this.password(pass) ) {
+                        this.admin = true
+                        return this
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    async initialize(conf) {
+        // can call connect here....
+        try {
+            let cit_conf = conf?.citadel
+            if ( cit_conf ) {
+                //
+                this.port = cit_conf.port ? cit_conf.port : this.port
+                //
+                this.nowait = cit_conf.nowait ? cit_conf.nowait : this.nowait
+                //
+                this.restart_agent = null;
+                if ( typeof cit_conf.restart_agent === "string" ) {
+                    let agent = require(cit_conf.restart_agent) 
+                    this.set_restart_agent(agent)
+                } else if ( typeof cit_conf.restart_agent === "object" ) {
+                    this.set_restart_agent(cit_conf.restart_agent)
+                }
+                // reset initial conditions semaphores and buffers
+                this.uploading = false
+                this.downloading = false
+                this.binary_data = false
+                this.free_download = false
+                //
+                this.accrue = ''
+                this.binary_buffer = false
+                this.binary_chunks = []
+                this.binary_chunks_total_length = 0
+                this.binary_chunks_expected_length = 0
+                //
+                this.binary_ready_promise = false
+                //
+                this.download_promise = null
+                this.failed_data = null
+                this.section_count = -1
+                //
+                this.error_stack = []
+            }
+            //
+            await this.connect()
+            console.log("connected")
+            let time_data = await this.server_time()
+            this.start_session = time_data
+            return time_data
+        } catch (e) {
+            console.log(e)
+        }
         return false
     }
 
