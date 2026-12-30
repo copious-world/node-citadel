@@ -931,6 +931,13 @@ class ClientOPs {
         return p
     }
 
+
+    disconnect() {
+        if ( this.client ) {
+            this.client.end();
+        }
+    }
+
     // ---- ---- ---- ---- ----
 
     /**
@@ -999,11 +1006,11 @@ class ClientOPs {
             })
 
             if ( (this.uploading || this.downloading) && !privileged ) {
-
+                let a_client = this.client
                 this.holdSchedule.push({ 
                     'resolver' : resolver,
                     'rejector' : rejector, 
-                    'writer' : () => { this.client.write(`${str}\n`) },
+                    'writer' : () => { a_client.write(`${str}\n`) },
                     'use_binary_switch' : use_binary_switch
 
                 })
@@ -1012,11 +1019,12 @@ class ClientOPs {
 
             if ( !useDelay ) {
                 if ( this.last_writer !== null || this.waitingDelay ) {
-                    // writers are busy; so, queue the request to be handled after the last writer is finished
+                    // writers are busy; so, queue the request to be handled after the last writer is finished4
+                    let a_client = this.client
                     this.schedule.push({ 
                         'resolver' : resolver,
                         'rejector' : rejector, 
-                        'writer' : () => { this.client.write(`${str}\n`) },
+                        'writer' : () => { if ( a_client ) a_client.write(`${str}\n`) },
                         'use_binary_switch' : use_binary_switch
                     })
                 } else { // no one is blocking progress so write right now
@@ -1058,15 +1066,17 @@ class ClientOPs {
      * @returns 
      */
     binary_write(buffer,to_write) {
-        return new Promise((resolve,reject) => {
-            this.client.write(buffer,(err) => {
-                if (err) {
-                    reject(err)
-                } else {
-                    resolve(true)
-                }
+        if ( this.client ) {
+            return new Promise((resolve,reject) => {
+                this.client.write(buffer,(err) => {
+                    if (err) {
+                        reject(err)
+                    } else {
+                        resolve(true)
+                    }
+                })
             })
-        })
+        }
     }
 
 
@@ -1216,10 +1226,12 @@ class ClientOPs {
      */
     send_text(text) {
         this.uploading = true
-        this.client.write(`${text}\n000\n`,(err) => {
-            this.uploading = false
-            this.next_waiting_write()
-        })
+        if ( this.client ) {
+            this.client.write(`${text}\n000\n`,(err) => {
+                this.uploading = false
+                this.next_waiting_write()
+            })
+        }
     }
 
     // 
@@ -1228,19 +1240,21 @@ class ClientOPs {
      * @param {*} text 
      */
     async send_text_and_respond(text) {
-        this.lockWriter()
-        this.downloading = true
-        let p = new Promise((resolve,reject) => {
-            this.client.write(`${text}\n000\n`,async (err) => {
-                this.uploading = false
-                if ( !err ) {
-                    let data = await this.data_lines_ready()
-                    resolve(data)
-                } else {
-                    reject(err)
-                }
+        if ( this.client ) {
+            this.lockWriter()
+            this.downloading = true
+            let p = new Promise((resolve,reject) => {
+                this.client.write(`${text}\n000\n`,async (err) => {
+                    this.uploading = false
+                    if ( !err ) {
+                        let data = await this.data_lines_ready()
+                        resolve(data)
+                    } else {
+                        reject(err)
+                    }
+                })
             })
-        })
+        }
     }
 
 }
@@ -1416,7 +1430,9 @@ class CitadelClient extends ClientOPs {
      */
     async q_noop() {
         let cmdstr = 'QNOP'
-        this.client.write(`${cmdstr}\n`)
+        if ( this.client ) {
+            this.client.write(`${cmdstr}\n`)
+        }
         return "q_noop"
     }
 
@@ -2370,7 +2386,7 @@ class CitadelClient extends ClientOPs {
      * 
      * @returns 
      */
-    async set_user_parameters(sequence_set) {
+    async mark_message_as_seen(sequence_set) {
         let cmdstr = `MARK ${sequence_set}`
         let resp =  await this.safe_client_write(cmdstr)
         if ( this.response_is_good(resp) ) {
@@ -4204,9 +4220,12 @@ SMTP runqueue		(attempt immediate delivery of all messages in the outbound
      * @param {string} username 
      * @returns 
      */
-    async admin_create_user(username) {
+    async admin_create_user(username,password = false) {
         try {
             let cmdstr = "CREU " + username
+            if ( typeof password === "string" ) {
+                cmdstr += `|${password}`
+            }
             let resp = await this.safe_client_write(cmdstr)
             if ( this.response_is_good(resp) ) {
                 return true
@@ -4325,7 +4344,7 @@ SMTP runqueue		(attempt immediate delivery of all messages in the outbound
      * 
      * @returns {object}
      */
-    async get_user_parameters() {
+    async get_user_configuration() {
         try {
             let resp =  await this.safe_client_write("GETU ")
             if ( this.response_is_good(resp) ) {
@@ -4347,7 +4366,7 @@ SMTP runqueue		(attempt immediate delivery of all messages in the outbound
      * 
      * @returns 
      */
-    async set_user_parameters(params) {
+    async set_user_configuration(params) {
         let cmdstr = `SETU ${params}`
         let resp =  await this.safe_client_write(cmdstr)
         if ( this.response_is_good(resp) ) {
@@ -4517,8 +4536,8 @@ Content-Type (such as image/gif), and the character set (always empty).
         //
         if ( !(cit_user instanceof CitadelAideUser) ) return -2;
         let cmdstr = `ASUP ${cit_user.fullname}|${cit_user.password}|${cit_user.flags}|`
-            cmdstr += `${cit_user.timescalled}|${cit_user.posted}|${cit_user.axlevel}|${cit_user.usernum}|`
-            cmdstr += `${cit_user.lastcall}|${cit_user.lastcall}`        
+            cmdstr += `||${cit_user.axlevel}|${cit_user.usernum}|`
+            cmdstr += `${cit_user.lastcall}|0`        
         let resp = await this.safe_client_write(cmdstr)
         if ( this.response_is_good(resp) ) {
             let output =  this.handle_generic_response(resp)
@@ -4976,6 +4995,7 @@ RVcard
         return false
     }
 
+
     /**
      * 
      * @param {object} conf 
@@ -5001,6 +5021,12 @@ RVcard
         return false
     }
 
+
+    /**
+     * 
+     * @param {object} conf 
+     * @returns {boolean|timestamp}
+     */
     async initialize(conf) {
         // can call connect here....
         try {
@@ -5049,7 +5075,6 @@ RVcard
         }
         return false
     }
-
 
     // 124 commands in total
 }

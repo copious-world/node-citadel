@@ -13,7 +13,7 @@ async function run() {
     await cit.connect()
     console.log("connected")
     let time_data = await cit.server_time()
-    console.log(time_data.split('\n')[0])
+    console.log(time_data)
     console.log()
     console.log("----")
     //await cit.room('_BASEROOM_')
@@ -29,10 +29,12 @@ async function run() {
     console.log(await cit.user('bugsy'))
     console.log(await cit.password('gobldygook'))
     //
-    console.log(await cit.user('richard'))
-    console.dir(await cit.password('test9test'))
 
+    console.log("logging in as admin")
+    console.log(await cit.user('home_test'))
+    console.dir(await cit.password('test_it_today'))
 
+    console.log("done logging in")
 
     // hello,changepw,register,help,goodbye,roomaccess,unlisted
     let msg = await cit.system_message("hello")
